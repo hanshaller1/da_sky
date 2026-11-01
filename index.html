@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DA SKY Reverb</title>
+<meta name="description" content="DA SKY – algorithmischer Studio-Hall im Browser: 12 Hall-Maschinen, Live-Input über Audio-Interface, MIDI-Steuerung.">
+<meta name="theme-color" content="#0b111d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Michroma&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--APP-START-->
+<div class="sky" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="wordmark">DA&nbsp;SKY</span>
+      <span class="tag">Algorithmischer Studio-Hall · 12 Maschinen</span>
+    </div>
+    <div class="status" id="status">
+      <span class="chip" id="chipRate">Audio aus</span>
+      <span class="chip" id="chipLat" hidden></span>
+      <span class="chip" id="chipMidi" hidden>MIDI</span>
+    </div>
+  </header>
+
+  <main class="rig">
+    <!-- Quelle -->
+    <section class="panel source" aria-labelledby="srcTitle">
+      <h2 id="srcTitle" class="panel-title">Eingang</h2>
+      <div class="tabs" role="tablist" aria-label="Signalquelle">
+        <button role="tab" class="tab" id="tab-demo" aria-selected="true" aria-controls="pane-demo">Demo</button>
+        <button role="tab" class="tab" id="tab-file" aria-selected="false" aria-controls="pane-file">Datei</button>
+        <button role="tab" class="tab" id="tab-live" aria-selected="false" aria-controls="pane-live">Live-Input</button>
+        <button role="tab" class="tab" id="tab-midi" aria-selected="false" aria-controls="pane-midi">MIDI</button>
+      </div>
+
+      <div class="pane" id="pane-demo" role="tabpanel" aria-labelledby="tab-demo">
+        <label class="field" for="demoSel">Beispiel-Signal
+          <select id="demoSel">
+            <option value="guitar">Gitarre · Em9-Arpeggio</option>
+            <option value="keys">E-Piano · Akkord-Stabs</option>
+            <option value="drums">Drums · 96 BPM</option>
+            <option value="snare">Snare · Einzelschlag (Tail hören)</option>
+          </select>
+        </label>
+        <button class="btn primary" id="demoPlay" type="button"><span class="ico" aria-hidden="true">▶</span><span>Abspielen</span></button>
+        <p class="hint">Die Demos werden im Browser synthetisiert und laufen in Schleife.</p>
+      </div>
+
+      <div class="pane" id="pane-file" role="tabpanel" aria-labelledby="tab-file" hidden>
+        <label class="drop" id="drop" for="fileIn">
+          <input type="file" id="fileIn" accept="audio/*">
+          <strong>Audiodatei wählen</strong>
+          <span>oder hierher ziehen · WAV, MP3, FLAC, OGG</span>
+        </label>
+        <div class="file-row">
+          <span class="file-name" id="fileName">Keine Datei geladen</span>
+          <button class="btn" id="filePlay" type="button" disabled><span class="ico" aria-hidden="true">▶</span><span>Abspielen</span></button>
+        </div>
+        <label class="check" for="fileLoop"><input type="checkbox" id="fileLoop" checked> Schleife</label>
+      </div>
+
+      <div class="pane" id="pane-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+        <label class="field" for="inDev">Eingangsgerät
+          <select id="inDev"><option value="">Standard-Eingang</option></select>
+        </label>
+        <label class="field" for="inRoute">Kanäle
+          <select id="inRoute"><option value="0-1">1 + 2 (Stereo)</option></select>
+        </label>
+        <label class="field" for="outDev" id="outDevWrap">Ausgangsgerät
+          <select id="outDev"><option value="">Standard-Ausgang</option></select>
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" id="liveBtn" type="button"><span class="ico" aria-hidden="true">●</span><span>Live-Input aktivieren</span></button>
+          <button class="btn ghost" id="devRefresh" type="button" title="Geräteliste neu laden">Geräte neu laden</button>
+        </div>
+        <p class="hint" id="liveMsg">Für Audio-Interfaces, Syntakt (USB-Audio), Mikrofon. Echo-Unterdrückung, Rauschfilter und automatische Pegelung sind aus. Mit Lautsprechern und Mikrofon droht Rückkopplung, also Kopfhörer nutzen.</p>
+      </div>
+
+      <div class="pane" id="pane-midi" role="tabpanel" aria-labelledby="tab-midi" hidden>
+        <div class="btn-row">
+          <button class="btn primary" id="midiBtn" type="button">MIDI aktivieren</button>
+          <label class="field inline" for="midiCh">Kanal
+            <select id="midiCh"><option value="0">Omni</option></select>
+          </label>
+        </div>
+        <p class="hint" id="midiMsg">Program Change wählt Presets (PC 0 = erstes Preset). Der Syntakt sendet CCs über seinen Auto-Channel.</p>
+        <div class="cc-table-wrap">
+          <table class="cc-table">
+            <thead><tr><th>CC</th><th>Funktion</th></tr></thead>
+            <tbody id="ccBody"></tbody>
+          </table>
+        </div>
+        <p class="midi-last" id="midiLast" aria-live="polite"></p>
+      </div>
+
+      <div class="in-gain">
+        <div class="ig-head"><span>Eingangspegel</span><output id="inGainOut" for="inGain">0.0 dB</output></div>
+        <input type="range" id="inGain" min="-24" max="24" step="0.5" value="0" aria-label="Eingangspegel in dB">
+      </div>
+    </section>
+
+    <!-- Pedal -->
+    <section class="pedal" aria-label="DA SKY Reverb">
+      <span class="screw s1" aria-hidden="true"></span><span class="screw s2" aria-hidden="true"></span>
+      <span class="screw s3" aria-hidden="true"></span><span class="screw s4" aria-hidden="true"></span>
+
+      <div class="display off" id="display">
+        <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="lcd">
+          <div class="lcd-top">
+            <span class="lcd-preset" id="lcdPreset">01 Kathedrale</span>
+            <span class="lcd-flags">
+              <span class="flag" id="flagFreeze" hidden>INFINITE</span>
+              <span class="flag warn" id="flagBypass" hidden>BYPASS</span>
+            </span>
+          </div>
+          <div class="lcd-machine" id="lcdMachine">HALL</div>
+          <div class="lcd-read" id="lcdRead" aria-live="polite">Großer Konzertsaal mit frühen Reflexionen</div>
+        </div>
+        <div class="meters" aria-hidden="true">
+          <div class="meter"><i id="mIn"></i><b>IN</b></div>
+          <div class="meter"><i id="mOut"></i><b>OUT</b></div>
+        </div>
+        <button class="power" id="powerBtn" type="button">Audio starten</button>
+      </div>
+
+      <div class="machines" id="machines" role="radiogroup" aria-label="Hall-Maschine"></div>
+
+      <div class="knobs main-knobs" id="mainKnobs"></div>
+
+      <details class="advanced" id="advanced">
+        <summary>Erweitert <span>Low End · Low Cut · High Cut · Breite · Output</span></summary>
+        <div class="knobs adv-knobs" id="advKnobs"></div>
+        <div class="toggles">
+          <label class="check" for="killDry"><input type="checkbox" id="killDry"> Kill Dry (100 % Wet für Effektwege)</label>
+          <label class="check" for="trails"><input type="checkbox" id="trails" checked> Trails beim Bypass</label>
+        </div>
+      </details>
+
+      <div class="foot">
+        <div class="fs-wrap">
+          <span class="led" id="ledPrev" aria-hidden="true"></span>
+          <button class="fs" id="fsPrev" type="button" aria-label="Vorheriges Preset"></button>
+          <span class="fs-label">◀ Preset</span>
+        </div>
+        <div class="fs-wrap">
+          <span class="led" id="ledNext" aria-hidden="true"></span>
+          <button class="fs" id="fsNext" type="button" aria-label="Nächstes Preset"></button>
+          <span class="fs-label">Preset ▶</span>
+        </div>
+        <div class="fs-wrap">
+          <span class="led" id="ledFreeze" aria-hidden="true"></span>
+          <button class="fs" id="fsFreeze" type="button" aria-pressed="false" aria-label="Infinite"></button>
+          <span class="fs-label">Infinite</span>
+        </div>
+        <div class="fs-wrap">
+          <span class="led on" id="ledBypass" aria-hidden="true"></span>
+          <button class="fs" id="fsBypass" type="button" aria-pressed="false" aria-label="Effekt an oder aus"></button>
+          <span class="fs-label">On / Bypass</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Presets -->
+    <section class="panel presets" aria-labelledby="presetTitle">
+      <h2 id="presetTitle" class="panel-title">Presets</h2>
+      <ol class="preset-list" id="presetList"></ol>
+      <form class="save-row" id="saveForm">
+        <label class="sr" for="presetName">Preset-Name</label>
+        <input type="text" id="presetName" maxlength="24" placeholder="Name für eigenes Preset" autocomplete="off">
+        <button class="btn" type="submit">Speichern</button>
+      </form>
+      <p class="hint" id="presetMsg">Eigene Presets bleiben in diesem Browser gespeichert.</p>
+    </section>
+  </main>
+
+  <footer class="foot-info">
+    <p><kbd>Leertaste</kbd> Demo starten/stoppen · <kbd>F</kbd> Infinite · <kbd>B</kbd> Bypass · <kbd>←</kbd><kbd>→</kbd> Presets · Regler: ziehen, Mausrad, Doppelklick = Standardwert, <kbd>Shift</kbd> = fein</p>
+    <p class="small">Engine: 8-Kanal-Feedback-Delay-Netzwerk mit Hadamard-Matrix, modulierten Hermite-Delays und Zweiband-Decay in einem AudioWorklet, 32-Bit-Float bei der Samplerate deines Audio-Geräts.</p>
+  </footer>
+</div>
+<!--APP-END-->
+<script src="app.js"></script>
+</body>
+</html>
