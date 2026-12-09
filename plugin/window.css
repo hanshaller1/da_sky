@@ -1,0 +1,62 @@
+:root {
+  color-scheme: dark;
+  color: #ece6d6;
+  background: #0b111d;
+  font: 15px/1.35 system-ui, "Segoe UI", sans-serif;
+  --edge: #33405a;
+  --signal: #a6d6ff;
+  --dawn: #ffb073;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { padding: clamp(12px, 3vw, 22px); }
+.top, #controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.top { margin-bottom: 14px; }
+#machine, .meters, fieldset {
+  background: #1a2232;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.meters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px;
+  background: #060b13;
+}
+.meters label {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  color: var(--signal);
+  font: .78rem ui-monospace, Consolas, monospace;
+}
+meter { width: 100%; }
+meter::-webkit-meter-bar { background: #243046; border: 0; }
+meter::-webkit-meter-optimum-value { background: var(--signal); }
+fieldset { min-width: 0; margin: 0; }
+legend { color: var(--dawn); padding: 0 7px; font-size: .82rem; font-weight: 600; }
+.control {
+  display: grid;
+  grid-template-columns: minmax(0, 6.5rem) minmax(65px, 1fr) minmax(5.1rem, 0.6fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+  font-size: .9rem;
+}
+.readout { text-align: right; color: var(--signal); font: .76rem ui-monospace, Consolas, monospace; }
+input, select, button { font: inherit; }
+input { width: 100%; margin: 0; accent-color: var(--signal); }
+select, button {
+  grid-column: 2 / -1;
+  background: #243046;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  min-height: 29px;
+}
+button { cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--dawn); color: var(--dawn); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }

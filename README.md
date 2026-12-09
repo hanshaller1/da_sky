@@ -3,6 +3,19 @@
 Ein hochwertiger algorithmischer Hall als Web-App, inspiriert von großen Studio-Hallpedalen.
 Die komplette DSP läuft in einem **AudioWorklet** mit 32-Bit-Float bei der Samplerate deines Audio-Geräts. Es gibt keinen Server und keine Abhängigkeiten.
 
+## Als Plugin in PHASE
+
+`npm run build:plugin` erzeugt mit Node.js die eigenständige Datei `phasefx/da-sky.phasefx.js`. Die eingecheckte Datei ist direkt verwendbar.
+
+1. In Chrome oder Edge unter **Studio-Einstellungen → Effekt-Plugins** den Ordner `phasefx` wählen. **DA SKY** erscheint mit dem Status **geladen**.
+2. Für den Track-Insert unter **Angeboten in** die Option **Reverb** aktivieren. Dann unter **Effects → Reverb** den Modus **Plugin: DA SKY** auswählen und **BASE ON** einschalten. Die 14 Werte sind P-Lock-fähig und für die Track-Matrix verfügbar.
+3. Für die Sends unter **Angeboten in** die Option **Send 1 / 2** aktivieren. Aktuelle PHASE-Versionen bieten beide Einbauorte ab Werk an. Im **Master FX** unter **Send 1** oder **Send 2** den Effekt **DA SKY** auswählen, den Send einschalten und vom Track aus speisen. Der Regler **Return** bestimmt den Hallpegel. DA SKY liefert im Send reinen Hall bei jeder Stellung von Mix und Kill Dry. Der Fenster-Knopf öffnet die eigene Oberfläche mit maschinenspezifischen Reglern und Pegelanzeigen.
+
+**Machine** wählt eine der zwölf Hallmaschinen. **Decay** und **Pre-Delay** verwenden Sekunden, **Low Cut** und **High Cut** Hertz. **Bass Decay** gibt die Abklingzeit der Bässe relativ zur Hallfahne an. **Param 1** und **Param 2** hängen von der Maschine ab. Das Plugin-Fenster zeigt deren Bedeutung und Einheit, etwa Echo-Zeit oder Shimmer-Intervall. Eine Maschinenwahl in PHASE erhält die anderen Reglerwerte. Die Modulation läuft frei. DA SKY meldet PHASE für den WAV-Export 60 Sekunden Ausklang je Instanz. **Infinite** kann darüber hinaus klingen.
+
+`reverb-core.js` enthält den gemeinsamen DSP. `reverb-worklet.js` ergänzt für die Web-App Ausgangspegel, Soft-Limiter und Bypass mit Trails. Eingangsverstärkung, Quellen, Gerätewahl, MIDI und Presets bleiben Teil der Web-App. PHASE lädt die Plugin-Datei lokal, speichert die Werte mit dem Projekt und übernimmt Routing und Bypass.
+
+
 ## Maschinen
 
 | # | Maschine | Param 1 | Param 2 |

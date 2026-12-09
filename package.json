@@ -1,0 +1,9 @@
+{
+  "name": "da-sky",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:plugin": "node tools/build-plugin.mjs"
+  }
+}
