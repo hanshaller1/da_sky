@@ -9,18 +9,11 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher nicht verfügbar */ } },
   };
 
-  const { MACHINES, fmtS, pct } = SKY_CONTROLS;
+  const { MACHINES, FACTORY, ADV_DEF, fmtS, pct, lowCutHz, highCutHz, outDb, rtOf, predelayMs } = SKY_CONTROLS;
   const bip = (v) => { const x = Math.round((v - 0.5) * 20); return x > 0 ? `+${x}` : `${x}`; };
 
   const MAIN = ['decay', 'predelay', 'mix', 'tone', 'p1', 'p2', 'mod'];
   const ADV = ['lowEnd', 'lowCut', 'highCut', 'width', 'output'];
-  const ADV_DEF = { lowEnd: 0.5, lowCut: 0.18, highCut: 0.85, width: 0.667, output: 0.5 };
-
-  const lowCutHz = (v) => 20 * Math.pow(20, v);
-  const highCutHz = (v) => 1500 * Math.pow(13.33, v);
-  const outDb = (v) => (v - 0.5) * 24;
-  const rtOf = (m, v) => MACHINES[m].decay[0] * Math.pow(MACHINES[m].decay[1] / MACHINES[m].decay[0], v);
-  const predelayMs = (v) => 500 * v * v;
 
   function knobDef(key) {
     const m = state.machine, M = MACHINES[m];
@@ -40,27 +33,6 @@
     }
     return { label: key, fmt: pct };
   }
-
-  // ---------- Werks-Presets ----------
-  const P = (name, machine, o, adv) => ({ name, machine, params: Object.assign({}, MACHINES[machine].def, o), adv: Object.assign({}, ADV_DEF, adv || {}) });
-  const FACTORY = [
-    P('Kathedrale', 1, { decay: 0.78, predelay: 0.35, mix: 0.42, tone: 0.42, p1: 0.95, p2: 0.45, mod: 0.35 }, { lowEnd: 0.6 }),
-    P('Studio Room', 0, { decay: 0.4, predelay: 0.08, mix: 0.3, p1: 0.45, p2: 0.7 }),
-    P('Goldplatte', 2, { decay: 0.55, predelay: 0.22, mix: 0.35, tone: 0.62, p1: 0.75 }, { lowEnd: 0.4, lowCut: 0.3 }),
-    P('Vocal Plate', 2, { decay: 0.4, predelay: 0.3, mix: 0.3, tone: 0.66, p1: 0.65, p2: 0.35 }, { lowCut: 0.38 }),
-    P('Surf Spring', 3, { decay: 0.55, mix: 0.45, tone: 0.6, p1: 0.75, p2: 0.95 }),
-    P('Ambient Swell', 4, { decay: 0.62, predelay: 0.15, mix: 0.55, p1: 0.55, p2: 0.8, mod: 0.5 }),
-    P('Morgenblüte', 5, { decay: 0.62, predelay: 0.1, mix: 0.5, tone: 0.5, p1: 0.7, p2: 0.65, mod: 0.45 }),
-    P('Nebelbank', 6, { decay: 0.6, predelay: 0.2, mix: 0.55, tone: 0.4, p1: 0.8, p2: 0.55, mod: 0.5 }, { lowCut: 0.3 }),
-    P('Engelschor', 7, { decay: 0.6, predelay: 0.2, mix: 0.5, p1: 0.0, p2: 0.75, mod: 0.6 }),
-    P('Sternenstaub', 8, { decay: 0.6, predelay: 0.2, mix: 0.5, tone: 0.5, p1: 0.55, p2: 0.0, mod: 0.35 }, { lowCut: 0.32 }),
-    P('Quintenhimmel', 8, { decay: 0.55, predelay: 0.15, mix: 0.45, p1: 0.45, p2: 0.2, mod: 0.4 }, { lowCut: 0.3 }),
-    P('Tape Space', 9, { decay: 0.5, mix: 0.42, tone: 0.42, p1: 0.5, p2: 0.5, mod: 0.6 }),
-    P('Reverse Snare', 10, { decay: 0.62, mix: 0.6, p1: 0.0, p2: 0.7 }),
-    P('Gated 80s', 10, { decay: 0.45, mix: 0.5, tone: 0.6, p1: 0.5, p2: 0.8 }),
-    P('Kleine Kammer', 11, { decay: 0.35, mix: 0.35, p1: 0.35, p2: 0.8 }),
-    P('Drone ∞', 6, { decay: 0.95, predelay: 0.3, mix: 0.65, tone: 0.38, p1: 0.85, p2: 0.8, mod: 0.6 }, { lowCut: 0.35, width: 0.9 }),
-  ];
 
   // ---------- Zustand ----------
   const saved = store.get('dasky.state', null);
@@ -446,45 +418,14 @@
   }
 
   // ---------- Knöpfe ----------
-  const SVGNS = 'http://www.w3.org/2000/svg';
+  const { defsSvg, makeKnobFace, paintKnobFace, createSpectrum } = SKY_PEDAL;
   const knobs = {};
-  const A0 = -135, A1 = 135;
-  const polar = (cx, cy, r, deg) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-  const arc = (cx, cy, r, d0, d1) => {
-    const [x0, y0] = polar(cx, cy, r, d0), [x1, y1] = polar(cx, cy, r, d1);
-    return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
-  };
-
-  function defsSvg() {
-    const s = document.createElementNS(SVGNS, 'svg');
-    s.setAttribute('width', '0'); s.setAttribute('height', '0'); s.style.position = 'absolute';
-    s.innerHTML = `<defs>
-      <radialGradient id="knobGrad" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#4a5568"/><stop offset="0.6" stop-color="#232c3c"/><stop offset="1" stop-color="#121822"/></radialGradient>
-      <radialGradient id="capGrad" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#e6e9ef"/><stop offset="0.55" stop-color="#9aa3b2"/><stop offset="1" stop-color="#4b5363"/></radialGradient>
-    </defs>`;
-    document.body.appendChild(s);
-  }
 
   function makeKnob(container, key, group) {
-    const cell = document.createElement('div');
-    cell.className = 'knob-cell';
-    const k = document.createElement('div');
-    k.className = 'knob'; k.tabIndex = 0; k.setAttribute('role', 'slider');
-    k.setAttribute('aria-valuemin', '0'); k.setAttribute('aria-valuemax', '100');
-    k.id = `knob-${key}`;
-    const svg = document.createElementNS(SVGNS, 'svg');
-    svg.setAttribute('viewBox', '0 0 100 100');
-    svg.innerHTML = `<path class="track" d="${arc(50, 50, 44, A0, A1)}"/><path class="val"/>
-      <circle class="body" cx="50" cy="50" r="34"/>
-      ${Array.from({ length: 24 }, (_, i) => { const [x0, y0] = polar(50, 50, 34, i * 15), [x1, y1] = polar(50, 50, 30.5, i * 15); return `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#0a0f18" stroke-width="1.6"/>`; }).join('')}
-      <circle class="cap" cx="50" cy="50" r="22"/><line class="ptr" x1="50" y1="50" x2="50" y2="22"/>`;
-    k.appendChild(svg);
-    const lab = document.createElement('div'); lab.className = 'knob-label';
-    const val = document.createElement('div'); val.className = 'knob-value';
-    cell.append(k, lab, val);
-    container.appendChild(cell);
-    const obj = { key, group, cell, el: k, val: svg.querySelector('.val'), ptr: svg.querySelector('.ptr'), lab, out: val };
+    const obj = makeKnobFace(container, key);
+    obj.group = group;
     knobs[key] = obj;
+    const k = obj.el;
 
     const get = () => (group === 'adv' ? state.adv[key] : state.params[key]);
     let drag = null;
@@ -527,17 +468,9 @@
   function renderKnob(key) {
     const o = knobs[key]; if (!o) return;
     const v = o.group === 'adv' ? state.adv[key] : state.params[key];
-    const def = knobDef(key);
-    const deg = A0 + (A1 - A0) * v;
-    if (v > 0.002) o.val.setAttribute('d', arc(50, 50, 44, A0, deg)); else o.val.removeAttribute('d');
-    o.ptr.setAttribute('transform', `rotate(${deg} 50 50)`);
-    o.lab.textContent = def.label;
-    o.out.textContent = def.fmt(v);
-    o.cell.classList.toggle('param', !!def.param);
-    o.el.setAttribute('aria-label', def.label);
-    o.el.setAttribute('aria-valuenow', String(Math.round(v * 100)));
-    o.el.setAttribute('aria-valuetext', def.fmt(v));
+    paintKnobFace(o, v, knobDef(key));
   }
+
   const renderKnobs = () => MAIN.concat(ADV).forEach(renderKnob);
 
   function setParam(key, v, fromUser) {
@@ -677,66 +610,12 @@
     $('mOut').style.height = `${toPct(mOut)}%`;
   }
 
-  const viz = $('viz');
-  const vctx = viz.getContext('2d');
-  const palette = [];
-  (function buildPalette() {
-    const stops = [[0, [6, 11, 19]], [0.35, [26, 52, 92]], [0.6, [96, 160, 220]], [0.8, [166, 214, 255]], [0.92, [255, 190, 130]], [1, [255, 236, 214]]];
-    for (let i = 0; i < 256; i++) {
-      const t = i / 255;
-      let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
-      const [t0, c0] = stops[k], [t1, c1] = stops[k + 1];
-      const f = (t - t0) / (t1 - t0);
-      palette.push(`rgb(${c0.map((c, j) => Math.round(c + (c1[j] - c) * f)).join(',')})`);
-    }
-  })();
-  let bins = null, rows = [];
-  function sizeViz() {
-    const r = viz.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-    if (viz.width === w && viz.height === h) return;
-    viz.width = w; viz.height = h;
-    vctx.fillStyle = palette[0]; vctx.fillRect(0, 0, w, h);
-    drawIdle();
-    rows = [];
-  }
-  function drawIdle() {
-    // Ruhebild: stilisierte Abklingkurve
-    const w = viz.width, h = viz.height;
-    for (let x = 0; x < w; x += 3) {
-      const t = x / w;
-      for (let y = 0; y < h; y += 3) {
-        const f = 1 - y / h;
-        const e = Math.exp(-((1 - t) * 3.2) * (0.6 + f * 1.4)) * (0.6 + 0.4 * Math.sin(f * 9 + t * 2) ** 2);
-        vctx.fillStyle = palette[Math.floor(clamp(e * 0.65, 0, 1) * 255)];
-        vctx.fillRect(x, y, 3, 3);
-      }
-    }
-  }
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const spectrum = createSpectrum($('viz'));
   function frame() {
     requestAnimationFrame(frame);
-    if (!analyser) return;
-    sizeViz();
-    const w = viz.width, h = viz.height;
-    if (!bins || bins.length !== analyser.frequencyBinCount) bins = new Uint8Array(analyser.frequencyBinCount);
-    analyser.getByteFrequencyData(bins);
-    if (!rows.length || rows.length !== h) {
-      rows = new Array(h);
-      const ny = analyser.context.sampleRate / 2;
-      for (let y = 0; y < h; y++) {
-        const f = 40 * Math.pow(16000 / 40, 1 - y / (h - 1));
-        rows[y] = clamp(Math.round(f / ny * bins.length), 1, bins.length - 1);
-      }
-    }
-    const step = reduceMotion ? 1 : 2;
-    vctx.drawImage(viz, -step, 0);
-    for (let y = 0; y < h; y += 2) {
-      const v = Math.max(bins[rows[y]], bins[rows[Math.min(h - 1, y + 1)]]);
-      vctx.fillStyle = palette[v];
-      vctx.fillRect(w - step, y, step, 2);
-    }
+    if (analyser) spectrum.draw(analyser);
   }
+
 
   // ---------- Verkabelung UI ----------
   function renderAll() { renderMachines(); renderKnobs(); renderDisplay(); renderPresets(); }
@@ -857,8 +736,8 @@
 
     $('ledBypass').classList.add('on');
     renderAll();
-    sizeViz();
-    window.addEventListener('resize', sizeViz);
+    spectrum.resize();
+    window.addEventListener('resize', spectrum.resize);
     requestAnimationFrame(frame);
     if (!mediaOK) {
       $('liveMsg').className = 'hint err';

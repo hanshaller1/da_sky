@@ -34,5 +34,34 @@ const SKY_CONTROLS = (() => {
       def: { decay: 0.4, predelay: 0, mix: 0.35, tone: 0.5, p1: 0.5, p2: 0.7, mod: 0.1 } },
   ];
 
-  return { MACHINES, fmtS, pct };
+  const ADV_DEF = { lowEnd: 0.5, lowCut: 0.18, highCut: 0.85, width: 0.667, output: 0.5 };
+
+  const lowCutHz = (v) => 20 * Math.pow(20, v);
+  const highCutHz = (v) => 1500 * Math.pow(13.33, v);
+  const outDb = (v) => (v - 0.5) * 24;
+  const rtOf = (m, v) => MACHINES[m].decay[0] * Math.pow(MACHINES[m].decay[1] / MACHINES[m].decay[0], v);
+  const predelayMs = (v) => 500 * v * v;
+
+  // ---------- Werks-Presets ----------
+  const P = (name, machine, o, adv) => ({ name, machine, params: Object.assign({}, MACHINES[machine].def, o), adv: Object.assign({}, ADV_DEF, adv || {}) });
+  const FACTORY = [
+    P('Kathedrale', 1, { decay: 0.78, predelay: 0.35, mix: 0.42, tone: 0.42, p1: 0.95, p2: 0.45, mod: 0.35 }, { lowEnd: 0.6 }),
+    P('Studio Room', 0, { decay: 0.4, predelay: 0.08, mix: 0.3, p1: 0.45, p2: 0.7 }),
+    P('Goldplatte', 2, { decay: 0.55, predelay: 0.22, mix: 0.35, tone: 0.62, p1: 0.75 }, { lowEnd: 0.4, lowCut: 0.3 }),
+    P('Vocal Plate', 2, { decay: 0.4, predelay: 0.3, mix: 0.3, tone: 0.66, p1: 0.65, p2: 0.35 }, { lowCut: 0.38 }),
+    P('Surf Spring', 3, { decay: 0.55, mix: 0.45, tone: 0.6, p1: 0.75, p2: 0.95 }),
+    P('Ambient Swell', 4, { decay: 0.62, predelay: 0.15, mix: 0.55, p1: 0.55, p2: 0.8, mod: 0.5 }),
+    P('Morgenblüte', 5, { decay: 0.62, predelay: 0.1, mix: 0.5, tone: 0.5, p1: 0.7, p2: 0.65, mod: 0.45 }),
+    P('Nebelbank', 6, { decay: 0.6, predelay: 0.2, mix: 0.55, tone: 0.4, p1: 0.8, p2: 0.55, mod: 0.5 }, { lowCut: 0.3 }),
+    P('Engelschor', 7, { decay: 0.6, predelay: 0.2, mix: 0.5, p1: 0.0, p2: 0.75, mod: 0.6 }),
+    P('Sternenstaub', 8, { decay: 0.6, predelay: 0.2, mix: 0.5, tone: 0.5, p1: 0.55, p2: 0.0, mod: 0.35 }, { lowCut: 0.32 }),
+    P('Quintenhimmel', 8, { decay: 0.55, predelay: 0.15, mix: 0.45, p1: 0.45, p2: 0.2, mod: 0.4 }, { lowCut: 0.3 }),
+    P('Tape Space', 9, { decay: 0.5, mix: 0.42, tone: 0.42, p1: 0.5, p2: 0.5, mod: 0.6 }),
+    P('Reverse Snare', 10, { decay: 0.62, mix: 0.6, p1: 0.0, p2: 0.7 }),
+    P('Gated 80s', 10, { decay: 0.45, mix: 0.5, tone: 0.6, p1: 0.5, p2: 0.8 }),
+    P('Kleine Kammer', 11, { decay: 0.35, mix: 0.35, p1: 0.35, p2: 0.8 }),
+    P('Drone ∞', 6, { decay: 0.95, predelay: 0.3, mix: 0.65, tone: 0.38, p1: 0.85, p2: 0.8, mod: 0.6 }, { lowCut: 0.35, width: 0.9 }),
+  ];
+
+  return { MACHINES, FACTORY, ADV_DEF, fmtS, pct, lowCutHz, highCutHz, outDb, rtOf, predelayMs };
 })();

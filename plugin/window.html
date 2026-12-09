@@ -2,21 +2,60 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DA SKY</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>DA SKY – PHASE</title>
+  <meta name="theme-color" content="#0b111d">
   <style>/* INLINE_STYLES */</style>
 </head>
 <body>
-  <main>
-    <div class="top">
-      <div id="machine"></div>
-      <div class="meters" aria-label="Spitzenpegel">
-        <label>In <meter id="meter-in" min="-60" max="0" value="-60"></meter></label>
-        <label>Wet <meter id="meter-wet" min="-60" max="0" value="-60"></meter></label>
-        <label>Out <meter id="meter-out" min="-60" max="0" value="-60"></meter></label>
+  <p id="unhosted">Die DA-SKY-Oberfläche öffnet sich in PHASE über „Öffnen“.</p>
+  <div class="sky" aria-hidden="true"></div>
+  <main class="wrap hosted" hidden>
+    <header class="top">
+      <div class="brand"><span class="wordmark">DA&nbsp;SKY</span></div>
+      <span class="chip" id="place"></span>
+    </header>
+
+    <section class="pedal" aria-label="DA SKY Reverb">
+      <span class="screw s1" aria-hidden="true"></span><span class="screw s2" aria-hidden="true"></span>
+      <span class="screw s3" aria-hidden="true"></span><span class="screw s4" aria-hidden="true"></span>
+
+      <div class="display" id="display">
+        <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="lcd">
+          <div class="lcd-top">
+            <span class="lcd-preset" id="lcdPreset"></span>
+            <span class="lcd-flags"><span class="flag" id="flagFreeze" hidden>INFINITE</span></span>
+          </div>
+          <div class="lcd-machine" id="lcdMachine"></div>
+          <div class="lcd-read" id="lcdRead" aria-live="polite"></div>
+        </div>
+        <div class="meters" aria-hidden="true">
+          <div class="meter"><i id="mIn"></i><b>IN</b></div>
+          <div class="meter"><i id="mOut"></i><b>OUT</b></div>
+        </div>
       </div>
-    </div>
-    <div id="controls"></div>
+
+      <div class="machines" id="machines" role="radiogroup" aria-label="Hall-Maschine"></div>
+      <div class="knobs main-knobs" id="mainKnobs"></div>
+
+      <details class="advanced" id="advanced">
+        <summary>Erweitert <span>Low End · Low Cut · High Cut · Breite</span></summary>
+        <div class="knobs adv-knobs" id="advKnobs"></div>
+        <div class="toggles">
+          <label class="check" for="killDry"><input type="checkbox" id="killDry"> Kill Dry</label>
+        </div>
+      </details>
+
+      <div class="pedal-actions">
+        <button class="btn" type="button" id="freeze" aria-pressed="false">
+          <span class="led" id="ledFreeze" aria-hidden="true"></span> Infinite
+        </button>
+        <select id="preset" aria-label="Werkspreset laden">
+          <option value="">Werkspreset laden …</option>
+        </select>
+      </div>
+    </section>
   </main>
   <script>/* INLINE_SCRIPT */</script>
 </body>
