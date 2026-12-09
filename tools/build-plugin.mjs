@@ -57,7 +57,7 @@ const artifact = [
   `const manifest = ${JSON.stringify(manifest, null, 2)};`,
   `const worklet = ${JSON.stringify(worklet)};`,
   await inline('plugin/instance.mjs'),
-  `const ui = { html: ${JSON.stringify(html)}, width: 860, height: 660 };`,
+  `const ui = { html: ${JSON.stringify(html)}, width: 860, height: 690 };`,
   'export default { manifest, worklet, create: createFactory(manifest.parameters), ui };',
   '',
 ].join('\n');

@@ -4,6 +4,11 @@ body { min-height: 0; overflow-y: auto; }
 .hosted[hidden] { display: none; }
 .hosted { padding: 12px clamp(12px, 2.2vw, 22px) 18px; }
 .hosted .pedal { gap: clamp(14px, 2vw, 22px); }
+/* PHASE can cap the window height. Reclaim spacing before the pedal needs to scroll. */
+@media (max-height: 689px) {
+  .hosted { padding-block: 8px 6px; }
+  .hosted .pedal { gap: clamp(12px, 1.65vw, 18px); }
+}
 .hosted .adv-knobs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 430px) {
   .hosted .adv-knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
