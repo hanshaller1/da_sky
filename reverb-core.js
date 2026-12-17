@@ -46,6 +46,10 @@ const SHIM_INTERVALS = [[12], [7], [5], [12, 19], [24], [-12], [12, -12]];
 
 const SPRING_STAGES = 26;
 const SPRING_MS = [36.7, 43.1, 51.3];
+// Sicherheitsabstand für Mischungen und Filter hinter den internen Speichern.
+const SLEEP_STATE_THRESHOLD = 1e-8;
+
+function isQuietState(sample) { return Math.abs(sample) < SLEEP_STATE_THRESHOLD; }
 
 class DelayLine {
   constructor(len) {
@@ -56,6 +60,13 @@ class DelayLine {
     this.w = 0;
   }
   write(x) { this.buf[this.w] = x; this.w = (this.w + 1) & this.mask; }
+  recentIsQuiet(frames) {
+    const end = this.w + this.buf.length;
+    for (let i = end - Math.min(frames, this.buf.length); i < end; i++) {
+      if (!isQuietState(this.buf[i & this.mask])) return false;
+    }
+    return true;
+  }
   // d >= 1 ; tap(1) = zuletzt geschriebenes Sample
   tap(d) { return this.buf[(this.w - d) & this.mask]; }
   lin(d) {
@@ -86,6 +97,7 @@ class Allpass {
 
 class Biquad {
   constructor() { this.b0 = 1; this.b1 = 0; this.b2 = 0; this.a1 = 0; this.a2 = 0; this.z1 = 0; this.z2 = 0; }
+  isQuiet() { return isQuietState(this.z1) && isQuietState(this.z2); }
   set(type, f, q, db, sr) {
     f = Math.min(Math.max(f, 10), sr * 0.45);
     const w0 = TAU * f / sr, c = Math.cos(w0), s = Math.sin(w0);
@@ -121,6 +133,10 @@ class Shifter {
     this.step = 0;
   }
   setSemis(st) { this.step = (Math.pow(2, st / 12) - 1) / this.win; }
+  advancePhase(frames) {
+    const phase = this.ph - this.step * frames;
+    this.ph = phase - Math.floor(phase);
+  }
   run(x) {
     let p = this.ph - this.step;
     p -= Math.floor(p);
@@ -165,6 +181,17 @@ class SpringTank {
       const loop = this.len[i] + SPRING_STAGES * 1.2;
       this.g[i] = freeze ? 0.9995 : Math.min(0.995, Math.pow(10, -3 * loop / (rt * sr)));
     }
+  }
+  recentIsQuiet(frames) {
+    if (!this.inHpL.isQuiet() || !this.inHpR.isQuiet()) return false;
+    for (let ch = 0; ch < 2; ch++) {
+      for (let k = 0; k < this.n; k++) {
+        const i = ch * 3 + k;
+        if (!this.lines[i].recentIsQuiet(frames) || !this.st[i].every(isQuietState) ||
+            !isQuietState(this.lp1[i]) || !isQuietState(this.lp2[i]) || !isQuietState(this.hp[i])) return false;
+      }
+    }
+    return true;
   }
   run(xl, xr) {
     const n = this.n, a = this.a;
@@ -293,6 +320,127 @@ export class SkyReverbCore {
     this.tape.buf.fill(0);
   }
 
+  sleepWindowSamples() {
+    const m = this.m, sr = this.sr;
+    // Der Pitch-Shifter speist eine zweite Rückführung parallel zur FDN-Matrix.
+    // Die Begrenzung seines Zweigs belegt keine Dämpfung der gesamten Schleife.
+    if (this.p.freeze || (m === SHIMMER && this.shAmt > 0) ||
+        (m === BLOOM && this.blFb >= 1) || (m === ECHO && this.tapeFb >= 1)) return Infinity;
+
+    // Zusätzlich zur längsten Signalkette müssen alle aktiven Ringpuffer
+    // einmal leise überschrieben sein. Längere Taps können sonst alte Daten lesen.
+    let ring = Math.max(this.pdL.buf.length, this.lines[0].buf.length);
+    let loop = 0;
+    for (let i = 0; i < NL; i++) {
+      if (this.g[i] >= 1 || this.g[i] * this.gLow[i] >= 1) return Infinity;
+      loop = Math.max(loop, Math.max(this.curLen[i], this.tgtLen[i]) +
+        this.modD + 2 * this.driftD + 2 + this.aps[i].len);
+    }
+    const preDelay = Math.max(this.pdCur, this.pdTgt) + 2;
+    let path = preDelay + loop;
+    for (let i = 0; i < this.nDiff; i++) path += Math.max(this.difL[i].len, this.difR[i].len);
+    if (this.erOn) path += this.erT[this.erN - 1];
+    if (m === BLOOM) {
+      // Rückweg über beide Kanäle samt Allpass-Kaskaden.
+      path += Math.round(sr * 0.031) + Math.round(sr * 0.037);
+      for (let i = 0; i < 4; i++) path += this.blL[i].len + this.blR[i].len;
+      ring = Math.max(ring, this.blL[0].d.buf.length);
+    } else if (m === ECHO) {
+      path += Math.max(this.tapeTCur, this.tapeT) + sr * (0.0018 + 0.00018) + 5;
+      ring = Math.max(ring, this.tape.buf.length);
+    } else if (m === SPRING) {
+      const spring = this.spring;
+      for (let k = 0; k < spring.n; k++) {
+        if (spring.g[k] >= 1 || spring.g[3 + k] >= 1) return Infinity;
+        path = Math.max(path, preDelay + spring.len[3 + k] + spring.modD + 6 + SPRING_STAGES);
+      }
+      ring = Math.max(ring, spring.lines[0].buf.length);
+    } else if (m === SHIMMER) {
+      path += this.shA.win + 4;
+      ring = Math.max(ring, this.shA.d.buf.length);
+    }
+    return Math.max(sr * 0.1, ring, path);
+  }
+
+  recentStateIsQuiet(frames) {
+    // Pegel im DSP auch bei Mix = 0, geschlossenem Inverse-Gate oder
+    // Auslöschung zwischen Leitungen prüfen. Das Pre-Delay enthält den Eingang.
+    for (let i = 0; i < NL; i++) {
+      if (!this.lines[i].recentIsQuiet(frames) || !this.aps[i].d.recentIsQuiet(frames) ||
+          !isQuietState(this.lowSt[i]) || !isQuietState(this.hfSt[i])) return false;
+    }
+    for (let i = 0; i < this.nDiff; i++) {
+      if (!this.difL[i].d.recentIsQuiet(frames) || !this.difR[i].d.recentIsQuiet(frames)) return false;
+    }
+    if (this.erOn && !this.er.recentIsQuiet(frames)) return false;
+    if (!this.toneL.isQuiet() || !this.toneR.isQuiet() || !this.lcL.isQuiet() || !this.lcR.isQuiet() ||
+        !this.hcL.isQuiet() || !this.hcR.isQuiet()) return false;
+
+    switch (this.m) {
+      case SPRING: return this.spring.recentIsQuiet(frames);
+      case SWELL: return this.swT >= this.swRise;
+      case BLOOM:
+        for (let i = 0; i < 4; i++) {
+          if (!this.blL[i].d.recentIsQuiet(frames) || !this.blR[i].d.recentIsQuiet(frames)) return false;
+        }
+        return isQuietState(this.blLpL) && isQuietState(this.blLpR) &&
+          this.blFbL.recentIsQuiet(frames) && this.blFbR.recentIsQuiet(frames);
+      case CHOIR:
+        for (let i = 0; i < 3; i++) {
+          if (!this.fL[i].isQuiet() || !this.fR[i].isQuiet()) return false;
+        }
+        return true;
+      case SHIMMER:
+        return this.shA.d.recentIsQuiet(frames) && (!this.shTwo || this.shB.d.recentIsQuiet(frames)) &&
+          this.shLp.isQuiet() && this.shHp.isQuiet() && isQuietState(this.shOut);
+      case ECHO: return this.tape.recentIsQuiet(frames) && this.tapeLp.isQuiet() && this.tapeHp.isQuiet();
+      case INVERSE: return this.invT >= this.invGate && this.envF <= 0.006;
+      default: return true;
+    }
+  }
+
+  advanceSilence(frames) {
+    const m = this.m, seconds = frames / this.sr;
+    for (let i = 0; i < NL; i++) {
+      this.ph[i] = (this.ph[i] + this.phInc[i] * frames) % TAU;
+      if (this.driftD > 0) this.ph2[i] = (this.ph2[i] + this.ph2Inc[i] * frames) % TAU;
+      this.curLen[i] = this.tgtLen[i];
+    }
+    if (m === ECHO) {
+      this.wowPh = (this.wowPh + TAU * 0.55 * seconds) % TAU;
+      this.flPh = (this.flPh + TAU * 6.3 * seconds) % TAU;
+      this.tapeTCur = this.tapeT;
+    } else if (m === CHOIR) {
+      this.choirPh = (this.choirPh + TAU * 0.11 * seconds) % TAU;
+    } else if (m === SPRING) {
+      this.spring.ph = (this.spring.ph + this.spring.phInc * frames) % TAU;
+    } else if (m === SHIMMER) {
+      this.shA.advancePhase(frames);
+      if (this.shTwo) this.shB.advancePhase(frames);
+      this.shEnv *= (1 - 0.00005) ** frames;
+    } else if (m === SWELL) {
+      this.swT += frames;
+      this.swG = 1 - (1 - this.swG) * (1 - 0.02) ** frames;
+    } else if (m === INVERSE) {
+      this.invT += frames;
+      this.invE *= (1 - 0.004) ** frames;
+    }
+    this.sinceTrig += frames;
+    this.envF *= (1 - this.aFr) ** frames;
+    this.envS *= (1 - this.aSr) ** frames;
+    this.armed ||= this.envF < this.envS * 1.15;
+    this.pdCur = this.pdTgt;
+    this.feed = this.tFeed; this.dryG = this.tDry; this.wetG = this.tWet;
+    this.outG = this.tOut; this.widthS = this.tWidth;
+    if (frames % 2) this.dn = -this.dn;
+    this.meterCount += frames;
+  }
+
+  nextEarlyRandom() {
+    this.erSeed = (this.erSeed * 1664525 + 1013904223) >>> 0;
+    return this.erSeed / 4294967296;
+  }
+
   update(first) {
     const p = this.p, sr = this.sr, m = p.machine | 0;
     let size = 1, erLvl = 0, erLen = 0.05, nTaps = 0, inDiff = 0.7, apG = 0.5, diffScale = 1, nDiff = 4,
@@ -343,13 +491,13 @@ export class SkyReverbCore {
 
     // Early Reflections (deterministisch aus Seed je Maschine)
     if (nTaps) {
-      let seed = 1234 + m * 977;
-      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      this.erSeed = 1234 + m * 977;
       let sum = 0;
       for (let k = 0; k < nTaps; k++) {
-        const t = 0.0015 + (erLen - 0.0015) * Math.pow((k + rnd()) / nTaps, 1.35);
-        const amp = Math.exp(-2.6 * t / erLen) * (0.55 + 0.45 * rnd()) * (rnd() < 0.5 ? -1 : 1);
-        const pan = 0.5 + (rnd() - 0.5) * spread;
+        const t = 0.0015 + (erLen - 0.0015) * Math.pow((k + this.nextEarlyRandom()) / nTaps, 1.35);
+        const amp = Math.exp(-2.6 * t / erLen) * (0.55 + 0.45 * this.nextEarlyRandom()) *
+          (this.nextEarlyRandom() < 0.5 ? -1 : 1);
+        const pan = 0.5 + (this.nextEarlyRandom() - 0.5) * spread;
         this.erT[k] = Math.max(1, Math.round(t * sr));
         this.erPL[k] = amp * Math.cos(pan * Math.PI / 2);
         this.erPR[k] = amp * Math.sin(pan * Math.PI / 2);
@@ -418,7 +566,7 @@ export class SkyReverbCore {
     }
   }
 
-  render(iL, iR, oL, oR, start = 0, end = oL.length) {
+  render(iL, iR, oL, oR, start = 0, end = oL.length, sanitize = false) {
     const N = end - start;
     const sr = this.sr, m = this.m;
     const lines = this.lines, aps = this.aps, y = this.y, fb = this.fb;
@@ -437,7 +585,11 @@ export class SkyReverbCore {
     }
 
     for (let n = start; n < end; n++) {
-      const xl = iL ? iL[n] : 0, xr = iR ? iR[n] : 0;
+      let xl = iL ? iL[n] : 0, xr = iR ? iR[n] : 0;
+      if (sanitize) {
+        if (!Number.isFinite(xl)) xl = 0;
+        if (!Number.isFinite(xr)) xr = 0;
+      }
       const ax = Math.abs(xl) > Math.abs(xr) ? Math.abs(xl) : Math.abs(xr);
       if (ax > pkIn) pkIn = ax;
 
@@ -619,9 +771,11 @@ export class SkyReverbCore {
     return Math.max(Math.abs(L), Math.abs(R));
   }
 
-  takeMeter() {
+  takeMeter(meter) {
     if (this.meterCount < this.sr / 30) return undefined;
-    const meter = { type: 'meter', in: this.pkIn, out: this.pkOut, wet: this.pkWet, trig: this.sinceTrig < this.sr * 0.04 };
+    meter ??= { type: 'meter' };
+    meter.in = this.pkIn; meter.out = this.pkOut; meter.wet = this.pkWet;
+    meter.trig = this.sinceTrig < this.sr * 0.04;
     this.meterCount = 0; this.pkIn = 0; this.pkOut = 0; this.pkWet = 0;
     return meter;
   }
